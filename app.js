@@ -687,6 +687,7 @@
     el('feedback-wait').hidden = Boolean(rating) || finished;
     el('feedback-wait').textContent = `You can rate it once you've finished, from ${whenText(finish)}.`;
     el('feedback-thanks').hidden = !rating;
+    el('plan-next').hidden = !rating;
     if (rating) el('feedback-thanks').textContent = thanksText(rating, justRated === id);
   }
 
@@ -734,6 +735,12 @@
     justRated = id;
     showFeedback();
     el('feedback-thanks').focus();
+  }
+
+  // "Plan your next activity": back to Plan a session, the same as the back arrow
+  function planNext() {
+    if (history.state && history.state.screen === 'outfit') history.back();
+    else showScreen('plan');
   }
 
   async function searchPlaces(query) {
@@ -1244,6 +1251,7 @@
     el('what-to-wear').addEventListener('click', openOutfit);
     // The back arrow does the same as the browser's back, so both end up in the same place
     el('back').addEventListener('click', () => history.back());
+    el('plan-next').addEventListener('click', planNext);
     window.addEventListener('popstate', (event) => {
       const screen = event.state && event.state.screen;
       if (screen === 'settings') showSettings();

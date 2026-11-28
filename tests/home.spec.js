@@ -1230,6 +1230,27 @@ test.describe('feedback', () => {
     expect((await saved(page)).ratings).toHaveLength(1);
   });
 
+  test('once rated, "Plan your next activity" goes back to Plan a session', async ({ page }) => {
+    await setClock(page, '2026-11-02T09:00');
+    await mockServices(page);
+    await page.goto('/');
+    await openOutfit(page, { time: '07:00' });
+    const next = page.getByRole('button', { name: 'Plan your next activity' });
+    // Not shown until you've rated it
+    await expect(next).toBeHidden();
+    await page.getByRole('button', { name: 'Perfect' }).click();
+    await expect(next).toBeVisible();
+    const box = await next.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await next.click();
+    await expect(page.locator('#plan-screen')).toBeVisible();
+    await expect(page.locator('#outfit-screen')).toBeHidden();
+    // Also there when you come back to an outfit you've already rated
+    await openOutfit(page, { time: '07:00' });
+    await expect(page.locator('#feedback-thanks')).toHaveText('You rated this outfit Perfect.');
+    await expect(next).toBeVisible();
+  });
+
   test('after the session, Plan a session asks how it went, and reopens the outfit to rate', async ({ page }) => {
     await setClock(page, '2026-11-02T06:30');
     const requests = await mockServices(page);
