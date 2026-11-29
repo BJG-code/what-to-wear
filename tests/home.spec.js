@@ -238,7 +238,8 @@ test.describe('with location allowed', () => {
     await page.goto('/');
     // 07:20 to 08:20: sunny, UV at most 2
     await openOutfit(page, { time: '07:20', distance: '2', duration: '60' });
-    await expect(page.locator('#reading-sky')).toHaveText('Cloudy');
+    // Since C7 the Sky reading goes by sunshine too, so it agrees with the sunglasses
+    await expect(page.locator('#reading-sky')).toHaveText('Sunny');
     await expect(page.locator('#kit-accessories')).toHaveText('Sunglasses');
     // 08:20 to 09:20 reaches UV 3
     await page.goBack();
@@ -2117,6 +2118,29 @@ test.describe('history', () => {
     // Clear at night, with no temperature, wind or rain saved
     expect(partial[2]).toBe('Weather: Felt like −2°C · Clear');
     expect(none).toEqual(['Thu 19 Nov · 07:00', 'You ran 5 km easy', 'You wore: –', 'It felt: Perfect']);
+  });
+
+  test('C7: the sky goes by sunshine in History too, and older ratings by cloud cover', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-11-23T12:00:00Z') });
+    const base = { rating: 'perfect', activity: 'running', distance: 5, duration: 30, effort: 'easy', dressingTemp: 20 };
+    const start = { temperature: 23, feelsLike: 25, cloudCover: 60, isDay: true };
+    await withSaved(page, { ratings: [
+      // Saved since C7, with the hour's sunshine: Sunny despite 60% cloud
+      { ...base, id: 'c7', start: '2026-11-22T07:20', forecast: { start: { ...start, sunshine: 3600 }, hours: [] } },
+      // Saved since C7, but only 20 minutes of sunshine: Cloudy, even at 10% cloud
+      { ...base, id: 'dull', start: '2026-11-21T07:20', forecast: { start: { ...start, cloudCover: 10, sunshine: 1200 }, hours: [] } },
+      // Saved before C7, with no sunshine kept: by cloud cover, as it was
+      { ...base, id: 'old', start: '2026-11-20T07:20', forecast: { start, hours: [] } },
+    ] });
+    await mockServices(page);
+    await page.goto('/');
+    await historyLink(page).click();
+    const weather = (await entries(page)).map((entry) => entry[2]);
+    expect(weather).toEqual([
+      'Weather: 23°C, felt like 25°C · Sunny',
+      'Weather: 23°C, felt like 25°C · Cloudy',
+      'Weather: 23°C, felt like 25°C · Cloudy',
+    ]);
   });
 
   test('a saved rating it can\'t read is left out, and the rest still show', async ({ page }) => {

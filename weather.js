@@ -98,6 +98,9 @@
           : Boolean(h.is_day && h.is_day[i] === 1),
         humidity: value(h.relative_humidity_2m && h.relative_humidity_2m[i]),
         uvIndex: value(h.uv_index && h.uv_index[i]),
+        // C7: seconds of sunshine during this hour, for the Sky reading. Open-Meteo gives each hour's
+        // sunshine for the hour before it, so 07:00 to 08:00 is the 08:00 figure. Null if there's none.
+        sunshine: value(Array.isArray(h.sunshine_duration) ? h.sunshine_duration[i + 1] : undefined),
       });
     }
 
@@ -144,7 +147,12 @@
   function readings(hour) {
     const round = (n, unit = '') => (n === null ? '–' : `${Math.round(n)}${unit}`);
     let sky = '–';
-    if (hour.cloudCover !== null) {
+    // In daylight the sky goes by real sunshine, like the sunglasses (C7): Sunny with 30 minutes of
+    // sunshine or more in the hour, Cloudy otherwise, whatever the cloud cover says. At night, without
+    // sunshine in the forecast, or for ratings saved before C7, it goes by cloud cover as before.
+    if (hour.isDay && typeof hour.sunshine === 'number') {
+      sky = hour.sunshine >= SUNNY_SECONDS ? 'Sunny' : 'Cloudy';
+    } else if (typeof hour.cloudCover === 'number') {
       if (hour.cloudCover > SUNNY_CLOUD) sky = 'Cloudy';
       else sky = hour.isDay ? 'Sunny' : 'Clear';
     }

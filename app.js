@@ -1042,7 +1042,8 @@
     const parts = [];
     if (num(h.temperature) && num(h.feelsLike)) parts.push(`${wholeDegrees(h.temperature)}°C, felt like ${wholeDegrees(h.feelsLike)}°C`);
     else if (num(h.feelsLike)) parts.push(`Felt like ${wholeDegrees(h.feelsLike)}°C`);
-    if (num(h.cloudCover)) parts.push(window.Weather.readings(h).sky);
+    // The sky as Your outfit showed it: by sunshine in daylight (C7), otherwise by cloud cover
+    if (num(h.cloudCover) || (h.isDay && num(h.sunshine))) parts.push(window.Weather.readings(h).sky);
     if (num(h.windSpeed)) parts.push(`wind ${Math.round(h.windSpeed)} km/h${num(f.worstGusts) ? `, gusts ${Math.round(f.worstGusts)}` : ''}`);
     if (num(f.worstRainChance)) parts.push(`rain ${Math.round(f.worstRainChance)}%`);
     return parts.join(' · ');
