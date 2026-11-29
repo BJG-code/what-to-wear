@@ -28,7 +28,7 @@ test.describe('picking the hours of the session', () => {
   test('reads every value for the start hour', () => {
     expect(forSession(forecast, '2026-10-28T07:00', 30).start).toEqual({
       time: '07:00', temperature: 8.6, feelsLike: 6.2, windSpeed: 12, gusts: 22,
-      rainChance: 10, cloudCover: 80, isDay: true, humidity: 85, uvIndex: null,
+      rainChance: 10, cloudCover: 80, isDay: true, humidity: 85, uvIndex: null, sunshine: null,
     });
     expect(forSession(forecast, '2026-10-28T06:00', 30).start.isDay).toBe(false);
   });
@@ -270,7 +270,8 @@ test.describe('real sunshine and UV (C6)', () => {
 
   test('sunny when any hour of the session has 30 minutes of sunshine or more, whatever the cloud cover says', () => {
     const session = forSession(day, '2026-11-22T07:20', 70);
-    expect(readings(session.start).sky).toBe('Cloudy');
+    // Since C7 the Sky reading agrees: 07:00 to 08:00 had a full hour of sunshine
+    expect(readings(session.start).sky).toBe('Sunny');
     expect(session.sunny).toBe(true);
   });
 
@@ -301,5 +302,64 @@ test.describe('real sunshine and UV (C6)', () => {
     expect(forSession(day, '2026-11-22T09:00', 120).worstUv).toBe(6);
     const { uv_index: gone, ...rest } = day.hourly;
     expect(forSession({ ...day, hourly: rest }, '2026-11-22T09:00', 60).worstUv).toBeNull();
+  });
+});
+
+test.describe('the Sky reading goes by real sunshine (C7)', () => {
+  // The Dubai morning again: 60% cloud all morning, sunshine in seconds for the hour before
+  const day = {
+    hourly: {
+      time: ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00'].map((t) => `2026-11-22T${t}`),
+      temperature_2m: [22, 23, 24, 26, 27, 28],
+      apparent_temperature: [24, 25, 26, 27, 28, 29],
+      cloud_cover: [60, 60, 60, 60, 60, 60],
+      is_day: [0, 1, 1, 1, 1, 1],
+      sunshine_duration: [0, 1200, 3600, 3600, 0, 0],
+    },
+    daily: { time: ['2026-11-22'], sunrise: ['2026-11-22T06:40'], sunset: ['2026-11-22T17:30'] },
+  };
+  const sky = (forecast, start) => readings(forSession(forecast, start, 30).start).sky;
+  const withSunshine = (sunshine, cloud = 60) => ({
+    ...day, hourly: { ...day.hourly, sunshine_duration: sunshine, cloud_cover: day.hourly.cloud_cover.map(() => cloud) },
+  });
+
+  test('Dubai at 07:20: Sunny despite 60% cloud, using the next hour\'s sunshine figure', () => {
+    // The start hour is 07:00; its sunshine (07:00 to 08:00) is the 08:00 figure, a full hour
+    const start = forSession(day, '2026-11-22T07:20', 60).start;
+    expect(start.time).toBe('07:00');
+    expect(start.sunshine).toBe(3600);
+    expect(readings(start).sky).toBe('Sunny');
+  });
+
+  test('30 minutes of sunshine in the hour is Sunny, 29:59 is Cloudy', () => {
+    expect(sky(withSunshine([0, 0, 1800, 0, 0, 0]), '2026-11-22T07:00')).toBe('Sunny');
+    expect(sky(withSunshine([0, 0, 1799, 0, 0, 0]), '2026-11-22T07:00')).toBe('Cloudy');
+  });
+
+  test('little sunshine is Cloudy, whatever the cloud cover says', () => {
+    // 10:00 to 11:00 had no sunshine, even with the cloud cover at 0%
+    expect(sky(withSunshine([0, 1200, 3600, 3600, 3600, 0], 0), '2026-11-22T10:00')).toBe('Cloudy');
+  });
+
+  test('at night it goes by cloud cover as before', () => {
+    // 06:00 is before sunrise: Clear at 30% cloud or less, Cloudy above, whatever the sunshine
+    expect(sky(withSunshine([0, 3600, 3600, 3600, 3600, 3600], 20), '2026-11-22T06:00')).toBe('Clear');
+    expect(sky(withSunshine([0, 3600, 3600, 3600, 3600, 3600], 60), '2026-11-22T06:00')).toBe('Cloudy');
+  });
+
+  test('without sunshine in the forecast it goes by cloud cover as before', () => {
+    const { sunshine_duration: gone, ...rest } = day.hourly;
+    const start = forSession({ ...day, hourly: rest }, '2026-11-22T07:20', 60).start;
+    expect(start.sunshine).toBeNull();
+    expect(readings(start).sky).toBe('Cloudy');
+    expect(readings({ ...start, cloudCover: 30 }).sky).toBe('Sunny');
+    // The last hour of the forecast has no next hour to read: cloud cover too
+    expect(forSession(day, '2026-11-22T11:00', 30).start.sunshine).toBeNull();
+  });
+
+  test('ratings saved before C7 (no sunshine kept) still go by cloud cover', () => {
+    const saved = { temperature: 23, feelsLike: 25, cloudCover: 60, isDay: true };
+    expect(readings(saved).sky).toBe('Cloudy');
+    expect(readings({ ...saved, cloudCover: 20 }).sky).toBe('Sunny');
   });
 });
